@@ -406,6 +406,23 @@ def _do_transfer(old_id: int, new_id: int, db: Session) -> "User":
                 text("DELETE FROM rental_permissions WHERE user_id = :new"), {"new": new_id}
             )
 
+        # 6b. Terms acceptances: carry over the ones old_id doesn't have yet
+        # (PK machine_id, user_id, version), drop the rest
+        db.execute(
+            text(
+                "UPDATE machine_terms_acceptances SET user_id = :old"
+                " WHERE user_id = :new AND NOT EXISTS ("
+                "  SELECT 1 FROM (SELECT machine_id, version FROM machine_terms_acceptances"
+                "   WHERE user_id = :old) o"
+                "  WHERE o.machine_id = machine_terms_acceptances.machine_id"
+                "  AND o.version = machine_terms_acceptances.version)"
+            ),
+            {"old": old_id, "new": new_id},
+        )
+        db.execute(
+            text("DELETE FROM machine_terms_acceptances WHERE user_id = :new"), {"new": new_id}
+        )
+
         # 7. Remove the now-empty new_id user record
         db.execute(text("DELETE FROM users WHERE id = :new"), {"new": new_id})
         db.flush()
